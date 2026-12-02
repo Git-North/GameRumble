@@ -1,0 +1,124 @@
+# Compiles the plugin on every push, on a self-hosted Windows runner.
+#
+# Why self-hosted: the build references PluginApi.dll, a proprietary file that exists only on a machine with Logi
+# Options+ installed, so GitHub-hosted runners cannot compile this project.
+#
+# SECURITY: GitHub recommends self-hosted runners for private repositories only, because a pull request from a fork
+# can run code on the runner. This workflow therefore triggers on push and manual dispatch only, never on
+# pull_request, and its token is read-only. Read README.md ("Continuous integration") before enabling it on a
+# public repository.
+#
+# What it deliberately does NOT do:
+#   - no .link file and no reload request (it must not touch the Logi Plugin Service you use every day),
+#   - no "dotnet clean" (the project's clean target deletes the developer's dev link),
+#   - no artifact upload (the plugin package contains the GPL-3.0 libVIIPER.dll; publish releases yourself).
+name: build
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  # Optional: set the repository variable PLUGIN_API_DIR if Options+ is installed somewhere else.
+  PluginApiDir: ${{ vars.PLUGIN_API_DIR }}
+
+defaults:
+  run:
+    shell: powershell
+
+jobs:
+  build:
+    name: Compile (self-hosted Windows)
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check the runner
+        run: |
+          if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
+              Write-Host '::error::dotnet is not on the PATH of the runner account. Install the .NET 10 SDK: winget install Microsoft.DotNet.SDK.10'
+              exit 1
+          }
+          $sdks = @(dotnet --list-sdks)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (@($sdks | Where-Object { $_ -match '^10\.' }).Count -eq 0) {
+              Write-Host '::error::No .NET 10 SDK on this runner. Install it: winget install Microsoft.DotNet.SDK.10'
+              exit 1
+          }
+          $apiDir = $env:PluginApiDir
+          if ([string]::IsNullOrWhiteSpace($apiDir)) { $apiDir = 'C:\Program Files\Logi\LogiPluginService\' }
+          $apiDll = Join-Path $apiDir 'PluginApi.dll'
+          if (-not (Test-Path -LiteralPath $apiDll)) {
+              Write-Host "::error::PluginApi.dll was not found in $apiDir. Install Logi Options+ on the runner machine, or set the repository variable PLUGIN_API_DIR."
+              exit 1
+          }
+          $apiVersion = (Get-Item -LiteralPath $apiDll).VersionInfo.FileVersion
+          Write-Host ('.NET SDKs: ' + ($sdks -join '; '))
+          Write-Host "PluginApi.dll: $apiVersion"
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '### Build environment'
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ('- .NET SDKs: ' + ($sdks -join '; '))
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "- PluginApi.dll file version: $apiVersion"
+
+      - name: Build (Release)
+        run: |
+          dotnet build src\GameRumblePlugin.csproj -c Release -p:SkipPluginReload=true -nodeReuse:false -p:UseSharedCompilation=false -v:minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify the plugin package
+        run: |
+          $root = Join-Path $env:GITHUB_WORKSPACE 'bin\Release'
+          $expected = @(
+              'metadata\LoupedeckPackage.yaml',
+              'metadata\Icon256x256.png',
+              'events\DefaultEventSource.yaml',
+              'events\extra\eventMapping.yaml',
+              'bin\win\GameRumblePlugin.dll'
+          )
+          $missing = @($expected | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root $_)) })
+          if ($missing.Count -gt 0) {
+              Write-Host ('::error::Missing from the plugin package: ' + ($missing -join ', '))
+              exit 1
+          }
+          Write-Host "Plugin package layout is complete in $root"
+          $stampPath = Join-Path $env:GITHUB_WORKSPACE 'src\native\libVIIPER.stamp.json'
+          if ((Test-Path -LiteralPath (Join-Path $root 'bin\win\libVIIPER.dll')) -and (Test-Path -LiteralPath $stampPath)) {
+              $stamp = Get-Content -LiteralPath $stampPath -Raw | ConvertFrom-Json
+              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ('- libVIIPER ' + $stamp.version + ' (archive SHA-256 ' + $stamp.zipSha256 + ')')
+          }
+          else {
+              Write-Host '::warning::libVIIPER.dll is not in the package (the download failed or was skipped). The default libviiper backend needs it.'
+          }
+
+      - name: Pack and verify (only if logiplugintool is installed)
+        continue-on-error: true
+        run: |
+          if (-not (Get-Command logiplugintool -ErrorAction SilentlyContinue)) {
+              Write-Host '::notice::logiplugintool is not installed for the runner account, so pack and verify were skipped.'
+              exit 0
+          }
+          logiplugintool pack .\bin\Release .\GameRumble.lplug4
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          logiplugintool verify .\GameRumble.lplug4
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host 'GameRumble.lplug4 was packed and verified. It is not uploaded anywhere.'
+
+      - name: Stop build servers
+        if: always()
+        run: |
+          # Releases file locks so the next run can clean the workspace; harmless when dotnet is missing.
+          if (Get-Command dotnet -ErrorAction SilentlyContinue) { dotnet build-server shutdown }
+          exit 0

@@ -1,0 +1,18 @@
+type: plugin4
+name: GameRumble
+displayName: Game Rumble
+version: 0.1.0
+author: GameRumble contributors
+copyright: GameRumble contributors
+license: GPL-3.0-or-later
+licenseUrl: https://www.gnu.org/licenses/gpl-3.0.html
+minimumLoupedeckVersion: "6.4"
+
+supportedDevices:
+    - LoupedeckCtFamily
+
+pluginFileName: GameRumblePlugin.dll
+pluginFolderWin: bin/win/
+
+pluginCapabilities:
+    - HasHapticMapping

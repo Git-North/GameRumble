@@ -1,0 +1,19 @@
+displayName: Game rumble
+description: Haptic pulses generated from the XInput rumble that games send to a virtual Xbox 360 pad
+
+events:
+    - name: rumbleWeak
+      displayName: Weak rumble pulse
+      description: Played while a game asks for weak vibration
+    - name: rumbleMedium
+      displayName: Medium rumble pulse
+      description: Played while a game asks for medium vibration
+    - name: rumbleStrong
+      displayName: Strong rumble pulse
+      description: Played while a game asks for strong vibration
+    - name: padOn
+      displayName: Rumble pad on
+      description: Confirmation when the virtual pad is plugged in
+    - name: padOff
+      displayName: Rumble pad off
+      description: Confirmation when the virtual pad is unplugged

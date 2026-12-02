@@ -1,0 +1,20 @@
+haptics:
+    rumbleWeak:
+        DEFAULT: subtle_collision
+    rumbleMedium:
+        DEFAULT: damp_collision
+    rumbleStrong:
+        DEFAULT: sharp_collision
+    padOn:
+        DEFAULT: happy_alert
+    padOff:
+        DEFAULT: damp_state_change
+
+# Waveforms to choose from (the same names work for any event above):
+#   sharp_state_change, damp_state_change, sharp_collision, damp_collision, subtle_collision,
+#   happy_alert, angry_alert, completed, square, wave, firework, mad, knock, jingle, ringing
+#
+# To retune only the MX Master 4, add a device-specific line under an event, for example:
+#     rumbleStrong:
+#         DEFAULT: sharp_collision
+#         MX Master 4: mad

@@ -1,0 +1,17 @@
+# build output (the plugin package is assembled in bin\<Configuration>\)
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.lplug4
+
+# Downloaded dependencies are never committed (see dependencies.json and scripts/Get-LibViiper.ps1):
+# libVIIPER.dll is GPL-3.0 software of the VIIPER project.
+src/native/*
+!src/native/README.txt
+
+# Python bytecode from tools/verify
+__pycache__/
+*.pyc

@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "comment": "Dependencies that are NOT part of this repository. They are downloaded from their official release pages and checked against the SHA-256 pinned here (and, for binaries, their Authenticode signature) before anything is installed. Change a pin only after verifying the new release yourself, see README.md.",
+  "downloads": {
+    "libVIIPER": {
+      "project": "https://github.com/Alia5/VIIPER",
+      "license": "GPL-3.0",
+      "version": "v0.9.0",
+      "releasePage": "https://github.com/Alia5/VIIPER/releases/tag/v0.9.0",
+      "asset": "viiper-libVIIPER-windows-amd64.zip",
+      "url": "https://github.com/Alia5/VIIPER/releases/download/v0.9.0/viiper-libVIIPER-windows-amd64.zip",
+      "sha256": "341180d887a6d04f2b42a5d10c7743a9c84125272d99dfe5cf76a2a15ca1167c",
+      "extract": "libVIIPER.dll",
+      "requireSignedFile": true,
+      "pinSource": "The SHA-256 GitHub displays next to this asset on the release page (digest of the file uploaded on 2026-10-10)."
+    }
+  },
+  "installedSeparately": {
+    "usbip-win2": {
+      "project": "https://github.com/vadimgrn/usbip-win2",
+      "version": "0.9.8.1",
+      "releasePage": "https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1",
+      "note": "Kernel driver, installed once by you as administrator (or by VIIPER's installer). VIIPER's docs require exactly this version. Not downloaded or pinned by the scripts here; Check-Environment.ps1 only reports the installed version."
+    }
+  }
+}

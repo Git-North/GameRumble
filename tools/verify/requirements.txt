@@ -1,0 +1,4 @@
+# Only needed to run the checks in this folder (not to build the plugin).
+PyYAML>=6.0
+Pillow>=10.0
+Pygments>=2.15

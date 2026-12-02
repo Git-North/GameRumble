@@ -1,0 +1,109 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Game Rumble, a Logi Actions SDK plugin.  SPDX-License-Identifier: GPL-3.0-or-later
+
+    Build (Debug also links the plugin into the Logi Plugin Service and asks it to reload):
+        dotnet build src\GameRumblePlugin.csproj
+    Package:
+        dotnet build src\GameRumblePlugin.csproj -c Release
+        logiplugintool pack .\bin\Release .\GameRumble.lplug4
+
+    Useful properties:
+        -p:PluginApiDir="C:\path\to\folder\with\PluginApi.dll"   if Options+ is installed somewhere else
+        -p:SkipPluginReload=true                                 do not write the .link file / send the reload request
+        -p:InstallDevelopmentLink=true                           link a Release build as well (Debug links by default)
+        -p:FetchDependencies=false                               do not download libVIIPER.dll (see dependencies.json)
+
+    The "package root" is bin\<Configuration>\ in the repository root:
+        <root>\metadata\LoupedeckPackage.yaml, Icon256x256.png   copied from src\package\metadata
+        <root>\events\...                                        copied from src\package\events
+        <root>\bin\win\GameRumblePlugin.dll, libVIIPER.dll       the plugin ("pluginFolderWin: bin/win/" in the manifest)
+  -->
+
+  <PropertyGroup>
+    <!-- Plugin Service 6.4+ ships a PluginApi.dll that references .NET 10; a net8.0 project fails to compile
+         against it (CS1705). For an older Plugin Service whose PluginApi.dll is built for .NET 8, use net8.0. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <RootNamespace>Loupedeck.GameRumblePlugin</RootNamespace>
+    <AssemblyName>GameRumblePlugin</AssemblyName>
+    <Version>0.1.0</Version>
+    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <PluginName>GameRumble</PluginName>
+    <PackageRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../bin/$(Configuration)/'))</PackageRoot>
+    <OutputPath>$(PackageRoot)bin\win\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <LibViiperPath>$(MSBuildProjectDirectory)\native\libVIIPER.dll</LibViiperPath>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- PluginApi.dll is proprietary: it is referenced from the Logi Plugin Service installation and never copied. -->
+    <PluginApiDir Condition="'$(PluginApiDir)' == ''">C:\Program Files\Logi\LogiPluginService\</PluginApiDir>
+    <PluginApiDir Condition="!HasTrailingSlash('$(PluginApiDir)')">$(PluginApiDir)\</PluginApiDir>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <LogiPluginsDir>$(LocalAppData)\Logi\LogiPluginService\Plugins\</LogiPluginsDir>
+    <LinkFile>$(LogiPluginsDir)$(PluginName)Plugin.link</LinkFile>
+    <InstallDevelopmentLink Condition="'$(InstallDevelopmentLink)' == '' and '$(Configuration)' == 'Debug'">true</InstallDevelopmentLink>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="PluginApi">
+      <HintPath>$(PluginApiDir)PluginApi.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- Only needed if PluginApi.dll's public surface exposes SkiaSharp types to the compiler; skipped when absent. -->
+    <Reference Include="SkiaSharp" Condition="Exists('$(PluginApiDir)SkiaSharp.dll')">
+      <HintPath>$(PluginApiDir)SkiaSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <Target Name="CheckPluginApi" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(PluginApiDir)PluginApi.dll')">
+    <Error Code="GRM001" Text="PluginApi.dll was not found in '$(PluginApiDir)'. Install Logi Options+ (it provides the Logi Plugin Service) or build with -p:PluginApiDir=&quot;&lt;folder that contains PluginApi.dll&gt;&quot;." />
+  </Target>
+
+  <!-- Downloads libVIIPER.dll from the official VIIPER release when it is not in src\native yet. The asset is pinned by
+       SHA-256 in dependencies.json and its Authenticode signature is checked; nothing is installed on a mismatch.
+       Exit code 3 (integrity failure) fails the build; any other failure (for example being offline) only warns. -->
+  <Target Name="FetchDependencies" BeforeTargets="AssemblePluginPackage" Condition="'$(FetchDependencies)' != 'false' and '$(OS)' == 'Windows_NT' and !Exists('$(LibViiperPath)') and Exists('$(MSBuildProjectDirectory)\..\scripts\Get-LibViiper.ps1')">
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\scripts\Get-LibViiper.ps1&quot;" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" ContinueOnError="true">
+      <Output TaskParameter="ExitCode" PropertyName="FetchExitCode" />
+    </Exec>
+    <Error Code="GRM002" Condition="'$(FetchExitCode)' == '3'" Text="libVIIPER.dll failed its integrity check (SHA-256 or signature), so it was not installed. See the message above and README.md." />
+  </Target>
+
+  <!-- Assembles the plugin package next to the compiled DLL: manifest, icon, event files and libVIIPER.dll. -->
+  <Target Name="AssemblePluginPackage" AfterTargets="Build">
+    <ItemGroup>
+      <PackageFile Include="$(MSBuildProjectDirectory)\package\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(PackageFile)" DestinationFiles="@(PackageFile->'$(PackageRoot)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy Condition="Exists('$(LibViiperPath)')" SourceFiles="$(LibViiperPath)" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" />
+    <Warning Condition="!Exists('$(LibViiperPath)')" Text="libVIIPER.dll was not found in src\native, so it is not part of this build. The default 'libviiper' backend needs it (run scripts\Get-LibViiper.ps1), or set &quot;Backend&quot;: &quot;server&quot; in settings.json." />
+    <Message Importance="high" Text="Plugin package assembled in $(PackageRoot)" />
+  </Target>
+
+  <!-- Development loop: tell the Logi Plugin Service to load the plugin straight from the build output and reload it. -->
+  <Target Name="LinkPluginIntoService" AfterTargets="AssemblePluginPackage" Condition="'$(InstallDevelopmentLink)' == 'true' and '$(SkipPluginReload)' != 'true' and '$(OS)' == 'Windows_NT'">
+    <MakeDir Directories="$(LogiPluginsDir)" />
+    <WriteLinesToFile File="$(LinkFile)" Lines="$(PackageRoot)" Overwrite="true" />
+    <Message Importance="high" Text="Linked $(LinkFile) -> $(PackageRoot)" />
+    <Exec Command="start &quot;&quot; &quot;loupedeck:plugin/$(PluginName)/reload&quot;" ContinueOnError="true" IgnoreExitCode="true" />
+  </Target>
+
+  <!-- dotnet clean removes the link and the assembled package. -->
+  <Target Name="UnlinkPlugin" AfterTargets="Clean" Condition="'$(OS)' == 'Windows_NT'">
+    <Delete Files="$(LinkFile)" ContinueOnError="true" />
+    <RemoveDir Directories="$(PackageRoot)" ContinueOnError="true" />
+  </Target>
+
+</Project>
