@@ -54,4 +54,8 @@ jobs:
           dotnet build src/GameRumblePlugin.csproj -p:PluginApiDir="$RUNNER_TEMP/stub/" -p:SkipPluginReload=true -p:FetchDependencies=false
 
       - name: Behaviour tests
-        run: HOME="$RUNNER_TEMP/home" dotnet run --project tests/GameRumble.Tests
+        # Gives the tests an empty home folder for their settings and log files. Why: dotnet stops when HOME does not
+        # exist, and the tests must not reuse anything from the runner's own profile. [Claude Opus 5.5, 2026-12-09]
+        run: |
+          mkdir -p "$RUNNER_TEMP/home"
+          HOME="$RUNNER_TEMP/home" dotnet run --project tests/GameRumble.Tests
