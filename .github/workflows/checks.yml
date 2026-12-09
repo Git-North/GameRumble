@@ -1,0 +1,57 @@
+# Runs the source checks and the behaviour tests on a free GitHub-hosted Linux runner, on every push and pull request.
+# Why: the real build needs the proprietary PluginApi.dll (see build.yml), but the plugin's own code can be compiled and
+# run against the stand-in SDK in tests/stub, and a hosted runner is safe to expose to pull requests: it is thrown away
+# after each run, and the token is read-only. It cannot check the real SDK, VIIPER or haptics. [Claude Opus 5.5, 2026-12-09]
+name: checks
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
+jobs:
+  checks:
+    name: Source checks and tests (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install the check tools' requirements
+        run: python -m pip install -r tools/verify/requirements.txt
+
+      - name: Source checks
+        run: python tools/verify/verify.py
+
+      - name: Mutation test of the checks
+        run: python tools/verify/mutation_test.py
+
+      - name: Compile the plugin against the stand-in SDK
+        run: |
+          dotnet build tests/stub/PluginApi.csproj -c Release -o "$RUNNER_TEMP/stub"
+          dotnet build src/GameRumblePlugin.csproj -p:PluginApiDir="$RUNNER_TEMP/stub/" -p:SkipPluginReload=true -p:FetchDependencies=false
+
+      - name: Behaviour tests
+        run: HOME="$RUNNER_TEMP/home" dotnet run --project tests/GameRumble.Tests

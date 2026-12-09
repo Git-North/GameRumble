@@ -29,7 +29,7 @@ Expect the first real build to need small fixes. Section "Risk register" lists w
 | Plugin entry | `src\GameRumblePlugin.cs`, `src\GameRumbleApplication.cs` | registers the haptic events, starts the bridge; the Application class is an SDK requirement and a stub |
 | Bridge | `src\RumbleBridge.cs` | turns rumble values (0-255 per motor) into timed haptic events: three levels, pulse intervals, a minimum gap |
 | Backends | `src\LibViiperPad.cs`, `src\LibViiperNative.cs`, `src\ViiperPad.cs`, `src\IPadBackend.cs` | the virtual controller: embedded libVIIPER (P/Invoke) or a client of the VIIPER server's TCP API |
-| Actions | `src\Actions` | "Rumble test" and "Game rumble on/off" |
+| Actions | `src\Actions` | "Rumble test", "Game rumble on/off" and "Stop rumble" |
 | Settings and log | `src\RumbleSettings.cs`, `src\RumbleLog.cs` | `settings.json` and `rumble.log` in the GameRumbleHaptics folder under LOCALAPPDATA |
 | Package | `src\package` | manifest, icon, haptic event declarations and the event to waveform mapping |
 | Project file | `src\GameRumblePlugin.csproj` | net10.0, assembles the package in `bin\<Configuration>`, fetches the dependency, dev link and reload |

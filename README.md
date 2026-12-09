@@ -155,6 +155,11 @@ To compile automatically on every commit, see [Continuous integration](#continuo
 
 ## Continuous integration (self-hosted runner)
 
+`.github\workflows\checks.yml` runs on free GitHub-hosted Linux runners on every push and pull request: the source
+checks in `tools/verify`, their mutation test, a compile against the stand-in SDK in `tests/stub`, and the behaviour
+tests in `tests/GameRumble.Tests`. It can't check the real Logitech SDK, VIIPER or the haptics.
+
+
 `.github\workflows\build.yml` compiles the plugin on every push. It needs a **self-hosted Windows runner**: the build
 references `PluginApi.dll`, a proprietary file that only exists where Logi Options+ is installed, so GitHub-hosted
 runners cannot build this project.
@@ -196,8 +201,11 @@ the runner machine. The workflow is built to avoid that: it triggers only on `pu
 5. Optional: if Options+ is installed somewhere else, add the repository variable `PLUGIN_API_DIR` (Settings -> Secrets and
    variables -> Actions -> Variables) with the folder that contains `PluginApi.dll`.
 
-The job uses the default runner labels `self-hosted`, `Windows` and `X64`. While no runner is online the job waits in the
-queue. Pushing workflow files over HTTPS with a personal access token needs the token to have the `workflow` scope.
+6. Add the repository variable `SELF_HOSTED_RUNNER` with the value `true` (same page). Until then the job is skipped,
+   so pushes don't leave runs waiting for a runner that doesn't exist.
+
+The job uses the default runner labels `self-hosted`, `Windows` and `X64`. While the variable is set and no runner is
+online, the job waits in the queue. Pushing workflow files over HTTPS with a personal access token needs the token to have the `workflow` scope.
 
 ## Install and first run
 
@@ -205,13 +213,17 @@ queue. Pushing workflow files over HTTPS with a personal access token needs the 
    Windows if asked. Per VIIPER's docs the usbip-win2 installer may add a public "USBIP" test-signing certificate
    authority to your trusted roots, which you can remove afterwards with `certlm.msc`.
 2. Build and load the plugin (above). In Options+ choose Settings -> "Restart Logi Plugin Service" once. Under
-   All Actions -> Installed Plugins you should see **Game Rumble** with two actions in the "Game rumble" group.
+   All Actions -> Installed Plugins you should see **Game Rumble** with three actions in the "Game rumble" group.
 3. Assign **Rumble test** to a mouse button and press it. You should feel a weak, a medium and a strong pulse. That
    checks the haptic side without a game.
 4. Check the game side: `%LOCALAPPDATA%\GameRumbleHaptics\rumble.log` should show "Using libVIIPER at ..." and then
    "Virtual Xbox 360 controller ready", and `joy.cpl` should list an Xbox 360 controller. Open a gamepad tester with a
    vibration button in Chrome or Edge, or a game that rumbles. The log shows "First rumble received from a game" once
    something vibrates the pad.
+5. Assign **Stop rumble** to a button that is easy to reach, such as the big thumb button on MX Master mice (in Options+,
+   select the mouse, then the button, then the action under Installed Plugins -> Game Rumble). If a game crashes or
+   freezes while it is rumbling, it never tells the controller to stop, and the mouse keeps pulsing. Pressing the button
+   stops the pulses straight away; the virtual controller stays on, so the next vibration from the game works as usual.
 
 **VIIPER server (`server` backend).** In PowerShell, the one-liner from VIIPER's release notes installs it (read the script
 first if you prefer):
@@ -282,16 +294,19 @@ src\LibViiperPad.cs                backend: embedded libVIIPER (default)
 src\LibViiperNative.cs             P/Invoke declarations for libVIIPER, DLL discovery and export check
 src\ViiperPad.cs                   backend: client of a VIIPER server over TCP
 src\RumbleSettings.cs, RumbleLog.cs  settings.json and a small file logger
-src\Actions\                       "Rumble test" and "Game rumble on/off" actions
+src\Actions\                       "Rumble test", "Game rumble on/off" and "Stop rumble" actions
 src\package\metadata\              LoupedeckPackage.yaml (manifest) and Icon256x256.png
 src\package\events\                haptic event declarations and the event -> waveform mapping
 dependencies.json                  what is downloaded, from where, and the SHA-256 it must have
 .github\workflows\build.yml        compiles the plugin on every push (self-hosted Windows runner)
+.github\workflows\checks.yml       source checks and tests on every push and pull request (GitHub-hosted)
 scripts\Get-LibViiper.ps1          downloads libVIIPER from its release, checks hash and signature, installs it
 scripts\Check-Environment.ps1      pre-flight checks for building and testing (optionally compiles)
 .github\ISSUE_TEMPLATE\            bug report form; the pull request template is next to it
 docs\HANDOFF.md, DECISIONS.md      maintainer handoff (status, risks, playbooks) and the decision log
 tools\verify\                      static checks and the mutation test: python tools\verify\verify.py
+tests\stub\PluginApi.cs            stand-in for the Logitech SDK, so the plugin compiles without it
+tests\GameRumble.Tests\Tests.cs     behaviour tests: dotnet run --project tests\GameRumble.Tests
 CONTRIBUTING.md, MAINTAINERS.md, SECURITY.md   how to contribute, who maintains it, how to report a vulnerability
 ```
 
@@ -362,7 +377,7 @@ Libraries:
 | Nefarius.ViGEm.Client + native ViGEmClient.dll | no | Only needed for the ViGEmBus backend. Nothing lost on this one |
 | Rust and Python ViGEm wrappers (vigem-rust, vigem-client, vgamepad) | no | Not usable from a C# plugin |
 | Vortice.XInput, SharpDX.XInput, Windows.Gaming.Input | no | They read a pad's state and send vibration to real pads; none of them can observe what a game sends to a pad, which is why a virtual pad is needed |
-| Serilog, NLog, Microsoft.Extensions.Logging | no | Structured logging, sinks and configurable rotation. A 40-line file logger replaces them |
+| Serilog, NLog, Microsoft.Extensions.Logging | no | Structured logging, sinks and configurable rotation. A small file logger (a queue and one short-lived writer thread) replaces them |
 | Newtonsoft.Json | no | Nothing material: System.Text.Json (in .NET) reads the settings and VIIPER's replies |
 | YamlDotNet | no | Nothing: the YAML files are only read by the Logi Plugin Service |
 | Haptic Web Plugin (REST/WebSocket) | no | Nothing: inside a plugin we raise haptic events directly |

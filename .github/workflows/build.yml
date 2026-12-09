@@ -40,6 +40,9 @@ jobs:
   build:
     name: Compile (self-hosted Windows)
     runs-on: [self-hosted, Windows, X64]
+    # Runs only once the repository variable SELF_HOSTED_RUNNER is 'true'. Why: with no runner registered the job would
+    # wait in the queue on every push until GitHub fails it a day later. [Claude Opus 5.5, 2026-12-09]
+    if: vars.SELF_HOSTED_RUNNER == 'true'
     timeout-minutes: 15
     steps:
       - name: Check out

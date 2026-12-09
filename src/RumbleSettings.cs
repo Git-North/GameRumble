@@ -123,10 +123,14 @@ namespace Loupedeck.GameRumblePlugin
             this.MinStrength = Clamp(this.MinStrength, 1, 254);
             this.WeakMax = Clamp(this.WeakMax, this.MinStrength, 254);
             this.MediumMax = Clamp(this.MediumMax, this.WeakMax, 255);
-            this.WeakIntervalMs = Clamp(this.WeakIntervalMs, 30, 2000);
-            this.MediumIntervalMs = Clamp(this.MediumIntervalMs, 30, 2000);
-            this.StrongIntervalMs = Clamp(this.StrongIntervalMs, 30, 2000);
+            // MinGapMs first, then no repeat interval below it. Why: MinGapMs is documented as the minimum time between
+            // any two pulses, but the scheduler applies it only when rumble gets stronger; a held rumble repeats at its
+            // interval, which could be shorter. [Claude Opus 5.5, 2026-12-04]
             this.MinGapMs = Clamp(this.MinGapMs, 20, 1000);
+            var shortest = Math.Max(30, this.MinGapMs);
+            this.WeakIntervalMs = Clamp(this.WeakIntervalMs, shortest, 2000);
+            this.MediumIntervalMs = Clamp(this.MediumIntervalMs, shortest, 2000);
+            this.StrongIntervalMs = Clamp(this.StrongIntervalMs, shortest, 2000);
         }
 
         private static Int32 Clamp(Int32 value, Int32 min, Int32 max)
