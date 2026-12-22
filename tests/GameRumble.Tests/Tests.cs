@@ -78,6 +78,7 @@ namespace Loupedeck.GameRumblePlugin
             Check(ons - offs == (bridge.IsRunning ? 1 : 0), "toggle results (" + ons + " on, " + offs + " off) match final state " + bridge.IsRunning);
             bridge.Dispose();
             Check(!bridge.Toggle(), "toggle after Dispose reports off");
+            ViiperPadTests.Run(Check);
             RumbleLog.Flush();
 
             Console.WriteLine(s_failed == 0 ? "ALL PASSED" : s_failed + " FAILED");

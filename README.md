@@ -307,6 +307,7 @@ docs\HANDOFF.md, DECISIONS.md      maintainer handoff (status, risks, playbooks)
 tools\verify\                      static checks and the mutation test: python tools\verify\verify.py
 tests\stub\PluginApi.cs            stand-in for the Logitech SDK, so the plugin compiles without it
 tests\GameRumble.Tests\Tests.cs     behaviour tests: dotnet run --project tests\GameRumble.Tests
+tests\GameRumble.Tests\ViiperPadTests.cs   the server backend against a stand-in VIIPER server
 CONTRIBUTING.md, MAINTAINERS.md, SECURITY.md   how to contribute, who maintains it, how to report a vulnerability
 ```
 
