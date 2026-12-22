@@ -8,6 +8,7 @@ namespace Loupedeck.GameRumblePlugin
     using System.Diagnostics;
     using System.IO;
     using System.Linq;
+    using System.Security.Cryptography;
     using System.Threading;
     using System.Threading.Tasks;
 
@@ -21,7 +22,58 @@ namespace Loupedeck.GameRumblePlugin
             if (!ok) s_failed++;
         }
 
+        // Every file in a folder with its size, write time and content hash; "absent" when there is no folder.
+        // [Claude Sonnet 5.6, 2026-12-23]
+        private static String Snapshot(String folder)
+        {
+            if (!Directory.Exists(folder)) return "absent";
+            return String.Join("\n", Directory.EnumerateFileSystemEntries(folder, "*", SearchOption.AllDirectories)
+                .OrderBy(p => p, StringComparer.Ordinal)
+                .Select(p => Directory.Exists(p) ? p : p + " " + new FileInfo(p).Length + " " + File.GetLastWriteTimeUtc(p).Ticks
+                    + " " + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(p)))));
+        }
+
+        // Runs the tests in a new temporary folder and fails if the plugin's real folder changed meanwhile. Why: they
+        // write settings.json and delete rumble.log, which would destroy a user's own. [Claude Sonnet 5.6, 2026-12-23]
         private static Int32 Main()
+        {
+            // Read before the override, so this is the folder the installed plugin uses.
+            var real = RumbleSettings.FolderPath;
+            var before = Snapshot(real);
+            var temp = Directory.CreateTempSubdirectory("gamerumble-tests-").FullName;
+            RumbleSettings.FolderOverride = Path.Combine(temp, "GameRumbleHaptics");
+            var used = Path.GetFullPath(RumbleSettings.FolderPath);
+            if (!used.StartsWith(temp + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                Console.WriteLine("STOPPED: the settings folder is " + used + ", outside the temporary folder " + temp);
+                return 2;
+            }
+
+            try
+            {
+                Run();
+            }
+            finally
+            {
+                RumbleLog.Flush();
+                Check(Snapshot(real) == before, "the real settings folder did not change (close a running plugin first): " + real);
+                try
+                {
+                    Directory.Delete(temp, true);
+                }
+                catch (IOException ex)
+                {
+                    Console.WriteLine("Could not delete " + temp + ": " + ex.Message);
+                }
+            }
+
+            Console.WriteLine(s_failed == 0 ? "ALL PASSED" : s_failed + " FAILED");
+            return s_failed == 0 ? 0 : 1;
+        }
+
+        // The behaviour checks themselves. Why separate: Main must check the real folder even when one of them throws.
+        // [Claude Sonnet 5.6, 2026-12-23]
+        private static void Run()
         {
             Directory.CreateDirectory(RumbleSettings.FolderPath);
             var log = Path.Combine(RumbleSettings.FolderPath, "rumble.log");
@@ -79,10 +131,6 @@ namespace Loupedeck.GameRumblePlugin
             bridge.Dispose();
             Check(!bridge.Toggle(), "toggle after Dispose reports off");
             ViiperPadTests.Run(Check);
-            RumbleLog.Flush();
-
-            Console.WriteLine(s_failed == 0 ? "ALL PASSED" : s_failed + " FAILED");
-            return s_failed == 0 ? 0 : 1;
         }
     }
 }

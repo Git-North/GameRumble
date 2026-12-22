@@ -60,8 +60,13 @@ namespace Loupedeck.GameRumblePlugin
         // Log every vibration change a game sends (noisy; for troubleshooting).
         public Boolean VerboseLog { get; set; } = false;
 
+        // Set only by the behaviour tests, to a temporary folder. Why set only from code: they must never touch a real user's
+        // files, and no setting or environment variable should be able to move them. [Claude Sonnet 5.6, 2026-12-23]
+        internal static String FolderOverride { get; set; }
+
         internal static String FolderPath =>
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GameRumbleHaptics");
+            FolderOverride
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GameRumbleHaptics");
 
         internal static RumbleSettings Load()
         {
