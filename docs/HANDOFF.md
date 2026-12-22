@@ -39,7 +39,7 @@ Expect the first real build to need small fixes. Section "Risk register" lists w
 
 ## First day for a new maintainer
 
-1. Install the Python requirements and run `python tools/verify/verify.py` and `python tools/verify/mutation_test.py`. Both should pass.
+1. Install the Python requirements (`tools/verify/requirements.lock`, see the tools README) and run `python tools/verify/verify.py` and `python tools/verify/mutation_test.py`. Both should pass.
 2. On a Windows machine with Logi Options+: `scripts\Check-Environment.ps1`. Fix every FAIL line.
 3. `scripts\Check-Environment.ps1 -Build`, then `dotnet build src\GameRumblePlugin.csproj`. Fix compile errors (risks R1 and R9).
 4. Restart the Logi Plugin Service, confirm the plugin is listed, bind "Rumble test" and feel it (R2, R3, R6).

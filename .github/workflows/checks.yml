@@ -40,7 +40,10 @@ jobs:
           python-version: '3.12'
 
       - name: Install the check tools' requirements
-        run: python -m pip install -r tools/verify/requirements.txt
+        # Installs only the locked wheels whose hashes match. Why: an unpinned install takes whatever is newest, and a
+        # source package runs its setup script on the runner (SonarQube S8544, S8541). [Claude Sonnet 5.6, 2026-12-23]
+        run: |
+          python -m pip install --require-hashes --only-binary :all: -r tools/verify/requirements.lock
 
       - name: Source checks
         run: python tools/verify/verify.py

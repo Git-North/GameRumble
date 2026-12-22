@@ -8,12 +8,14 @@ break them by accident.
 ## Run
 
 ```
-python -m pip install -r tools/verify/requirements.txt
+python -m pip install --require-hashes --only-binary :all: -r tools/verify/requirements.lock
 python tools/verify/verify.py
 python tools/verify/mutation_test.py
 ```
 
-Python 3.8 or newer. `verify.py` exits with 0 when everything passes. Options: `--repo PATH`, `--only csharp docs`, `--list`.
+Python 3.12 or newer. `requirements.lock` pins every package with its hashes; after editing `requirements.txt`, make it
+again with `uv pip compile tools/verify/requirements.txt --universal --python-version 3.12 --generate-hashes
+--format requirements.txt -o tools/verify/requirements.lock`. `verify.py` exits with 0 when everything passes. Options: `--repo PATH`, `--only csharp docs`, `--list`.
 
 ## The checks
 
@@ -60,5 +62,5 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: python3 -m venv .venv && . .venv/bin/activate && pip install -r tools/verify/requirements.txt && python tools/verify/verify.py
+      - run: python3 -m venv .venv && . .venv/bin/activate && pip install --require-hashes --only-binary :all: -r tools/verify/requirements.lock && python tools/verify/verify.py
 ```

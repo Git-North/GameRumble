@@ -32,8 +32,8 @@ def _load(module_name):
     try:
         return importlib.import_module(module_name)
     except ImportError as error:
-        sys.stderr.write("Missing Python dependency (%s). Install the requirements with:\n  python -m pip install -r %s\n"
-                         % (error, HERE / "requirements.txt"))
+        sys.stderr.write("Missing Python dependency (%s). Install the requirements with:\n  python -m pip install --require-hashes --only-binary :all: -r %s\n"
+                         % (error, HERE / "requirements.lock"))
         raise SystemExit(2)
 
 

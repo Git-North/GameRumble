@@ -17,7 +17,7 @@ Every source file starts with `// SPDX-License-Identifier: GPL-3.0-or-later`.
 ## Check your change
 
 ```
-python -m pip install -r tools/verify/requirements.txt
+python -m pip install --require-hashes --only-binary :all: -r tools/verify/requirements.lock
 python tools/verify/verify.py
 ```
 
