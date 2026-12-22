@@ -209,6 +209,11 @@ online, the job waits in the queue. Pushing workflow files over HTTPS with a per
 
 ## Install and first run
 
+The short way, on the PC with the mouse: install Logi Options+, download this repository, and double-click `Install.cmd`.
+It says what is missing, asks before anything that needs administrator rights, builds, links and tests the plugin, and
+`Install.cmd -Uninstall` undoes it. The checklist for that visit is [docs/FIRST-RUN.md](docs/FIRST-RUN.md). The steps
+below are the same thing by hand.
+
 1. Install usbip-win2 **0.9.8.1**, either from its release page or through VIIPER's installer (see below), and restart
    Windows if asked. Per VIIPER's docs the usbip-win2 installer may add a public "USBIP" test-signing certificate
    authority to your trusted roots, which you can remove afterwards with `certlm.msc`.
@@ -300,10 +305,13 @@ src\package\events\                haptic event declarations and the event -> wa
 dependencies.json                  what is downloaded, from where, and the SHA-256 it must have
 .github\workflows\build.yml        compiles the plugin on every push (self-hosted Windows runner)
 .github\workflows\checks.yml       source checks and tests on every push and pull request (GitHub-hosted)
+Install.cmd                        double-click install (runs scripts\Install.ps1); -Uninstall undoes it
+scripts\Install.ps1                checks, gets what is missing, builds, links and tests
 scripts\Get-LibViiper.ps1          downloads libVIIPER from its release, checks hash and signature, installs it
 scripts\Check-Environment.ps1      pre-flight checks for building and testing (optionally compiles)
 .github\ISSUE_TEMPLATE\            bug report form; the pull request template is next to it
 docs\HANDOFF.md, DECISIONS.md      maintainer handoff (status, risks, playbooks) and the decision log
+docs\FIRST-RUN.md                  the ten-minute checklist for the first install on the PC with the mouse
 tools\verify\                      static checks and the mutation test: python tools\verify\verify.py
 tests\stub\PluginApi.cs            stand-in for the Logitech SDK, so the plugin compiles without it
 tests\GameRumble.Tests\Tests.cs     behaviour tests: dotnet run --project tests\GameRumble.Tests
@@ -318,7 +326,7 @@ Nothing third-party is committed to this repository. What the build and the plug
 | Dependency | Needed for | Where it comes from | How it is verified |
 |------------|-----------|---------------------|--------------------|
 | `libVIIPER.dll` | the default `libviiper` backend (build copies it next to the plugin) | the `viiper-libVIIPER-windows-amd64.zip` asset of VIIPER release v0.9.0, downloaded by `scripts\Get-LibViiper.ps1` | the archive's SHA-256 must equal the pin in `dependencies.json`; the extracted DLL must carry a valid Authenticode signature; a stamp file records what was installed, so a later change is noticed |
-| usbip-win2 0.9.8.1 | run time (kernel driver) | its [release page](https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1), installed once as administrator, or via VIIPER's installer | **not** automated or pinned here. Compare the digest GitHub shows next to the installer, and check its signature in the file properties. `Check-Environment.ps1` reports the installed version |
+| usbip-win2 0.9.8.1 | run time (kernel driver) | its [release page](https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1), installed once as administrator, or via VIIPER's installer | `Install.cmd` downloads it after you say yes and checks the SHA-256 in `dependencies.json` and its signature; by hand, compare the digest GitHub shows next to the installer. `Check-Environment.ps1` reports the installed version |
 | `PluginApi.dll` | compile | installed by Logi Options+ (proprietary, never copied) | not downloadable; the project references it in place |
 | .NET 10 SDK, LogiPluginTool | compile / package | winget and NuGet | NuGet checks package integrity and signatures |
 

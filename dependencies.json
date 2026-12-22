@@ -20,7 +20,10 @@
       "project": "https://github.com/vadimgrn/usbip-win2",
       "version": "0.9.8.1",
       "releasePage": "https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1",
-      "note": "Kernel driver, installed once by you as administrator (or by VIIPER's installer). VIIPER's docs require exactly this version. Not downloaded or pinned by the scripts here; Check-Environment.ps1 only reports the installed version."
+      "asset": "USBip-0.9.8.1-x64.exe",
+      "url": "https://github.com/vadimgrn/usbip-win2/releases/download/v.0.9.8.1/USBip-0.9.8.1-x64.exe",
+      "sha256": "38cad6d4432b52d5bb9409d9ad03b72fdffc4ada4cd3a48fbeca1a2752a8518a",
+      "note": "Kernel driver, installed once by you as administrator (or by VIIPER's installer). VIIPER's docs require exactly this version. Install.ps1 downloads the pinned installer only after a yes, and checks its SHA-256 (computed from the file, equal to GitHub's digest) and signature. Check-Environment.ps1 only reports the installed version."
     }
   }
 }

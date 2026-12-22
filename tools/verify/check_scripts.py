@@ -13,7 +13,7 @@ import yaml
 
 from common import collapse_parens, read, strip_ps, tracked_files, unbalanced
 
-SCRIPTS = ("scripts/Get-LibViiper.ps1", "scripts/Check-Environment.ps1")
+SCRIPTS = ("scripts/Get-LibViiper.ps1", "scripts/Check-Environment.ps1", "scripts/Install.ps1")
 
 # Events that outsiders can trigger. A workflow that runs on the self-hosted runner must never listen to them,
 # because that would let a stranger's pull request execute code on the maintainer's machine.
