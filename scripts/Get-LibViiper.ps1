@@ -85,7 +85,9 @@ function Install-LibViiper {
             $unpacked = Join-Path $temp 'x'
             Expand-Archive -LiteralPath $zip -DestinationPath $unpacked -Force
             $found = Get-ChildItem -LiteralPath $unpacked -Recurse -File -Filter ([string]$dep.extract) | Select-Object -First 1
-            if ($found) {
+            # Why the test: the cmdlet exists only on Windows, and the hash above is still worth printing elsewhere.
+            # [Claude Sonnet 5.6, 2026-12-23]
+            if ($found -and (Get-Command Get-AuthenticodeSignature -ErrorAction SilentlyContinue)) {
                 $sig = Get-AuthenticodeSignature -LiteralPath $found.FullName
                 Write-Host "Signature of $($dep.extract): $($sig.Status), signer: $($sig.SignerCertificate.Subject)"
             }

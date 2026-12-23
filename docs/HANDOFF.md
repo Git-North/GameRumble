@@ -22,6 +22,10 @@ documentation in an environment without a C# compiler, PowerShell, network acces
 
 Expect the first real build to need small fixes. Section "Risk register" lists where.
 
+**Update, 2026-12-23.** The code now compiles against the stand-in SDK in `tests/stub`, and its behaviour tests pass,
+including the `server` backend against a stand-in VIIPER server. It has still never been compiled against the real SDK,
+loaded or felt. `Install.cmd` is the way to do that first run.
+
 ## How the pieces fit
 
 | Piece | Where | Job |
@@ -29,17 +33,18 @@ Expect the first real build to need small fixes. Section "Risk register" lists w
 | Plugin entry | `src\GameRumblePlugin.cs`, `src\GameRumbleApplication.cs` | registers the haptic events, starts the bridge; the Application class is an SDK requirement and a stub |
 | Bridge | `src\RumbleBridge.cs` | turns rumble values (0-255 per motor) into timed haptic events: three levels, pulse intervals, a minimum gap |
 | Backends | `src\LibViiperPad.cs`, `src\LibViiperNative.cs`, `src\ViiperPad.cs`, `src\IPadBackend.cs` | the virtual controller: embedded libVIIPER (P/Invoke) or a client of the VIIPER server's TCP API |
-| Actions | `src\Actions` | "Rumble test" and "Game rumble on/off" |
+| Actions | `src\Actions` | "Rumble test", "Game rumble on/off" and "Stop rumble" |
 | Settings and log | `src\RumbleSettings.cs`, `src\RumbleLog.cs` | `settings.json` and `rumble.log` in the GameRumbleHaptics folder under LOCALAPPDATA |
 | Package | `src\package` | manifest, icon, haptic event declarations and the event to waveform mapping |
 | Project file | `src\GameRumblePlugin.csproj` | net10.0, assembles the package in `bin\<Configuration>`, fetches the dependency, dev link and reload |
+| Install | `Install.cmd`, `scripts\Install.ps1` | one-step install, test and uninstall for the PC with the mouse |
 | Dependency | `dependencies.json`, `scripts\Get-LibViiper.ps1` | the libVIIPER release asset, pinned by SHA-256, and the script that installs it |
 | Pre-flight | `scripts\Check-Environment.ps1` | checks a machine before building or testing |
 | CI | `.github\workflows\build.yml` | compiles on every push on a self-hosted Windows runner |
 
 ## First day for a new maintainer
 
-1. Install the Python requirements and run `python tools/verify/verify.py` and `python tools/verify/mutation_test.py`. Both should pass.
+1. Install the Python requirements (`tools/verify/requirements.lock`, see the tools README) and run `python tools/verify/verify.py` and `python tools/verify/mutation_test.py`. Both should pass.
 2. On a Windows machine with Logi Options+: `scripts\Check-Environment.ps1`. Fix every FAIL line.
 3. `scripts\Check-Environment.ps1 -Build`, then `dotnet build src\GameRumblePlugin.csproj`. Fix compile errors (risks R1 and R9).
 4. Restart the Logi Plugin Service, confirm the plugin is listed, bind "Rumble test" and feel it (R2, R3, R6).
@@ -49,22 +54,27 @@ Expect the first real build to need small fixes. Section "Risk register" lists w
 
 ## Risk register
 
-Each line is something this project assumes without having verified it. "How to resolve" is what to do on a real machine.
+Last updated 2026-12-23. Nothing below was run with Logi Options+, the driver or a haptic mouse. "Confirmed by documents"
+means a published source agrees, not that it was seen working.
 
-| ID | Assumption | Evidence so far | How to resolve |
-|----|-----------|-----------------|----------------|
-| R1 | `ClientApplication` has the members the stub overrides, and `Plugin` still has `UsesApplicationApiOnly` and `HasNoApplication` | copied from a 2023 plugin tutorial; not compiled | build; adjust `src\GameRumbleApplication.cs` and `src\GameRumblePlugin.cs` to what the compiler says |
-| R2 | The Logi Plugin Service loads a plugin from `bin\<Configuration>` with `metadata`, `events` and `bin\win`, via a `.link` file whose content is that folder, and reloads on `loupedeck:plugin/GameRumble/reload` | the SDK docs and several community plugins; the exact template was never seen | Debug build; check Options+ lists the plugin; `scripts\Check-Environment.ps1` validates the layout |
-| R3 | `supportedDevices: LoupedeckCtFamily` is valid, and a plugin loads for someone who owns only an MX Master 4 (the haptic mouse is a separate device category in the SDK docs) | community manifests; not tested | test with only the mouse; change `src\package\metadata\LoupedeckPackage.yaml` if needed |
-| R4 | `libVIIPER.dll` v0.9.0 exports the seven functions bound in `src\LibViiperNative.cs` with the documented signatures | the "C# Bindings" page of a docs mirror (a fork's copy of the VIIPER docs) and the upstream release notes; the DLL was never inspected | run the plugin; the load-time export check logs what is missing; compare with `dumpbin /exports` and the shipped header |
-| R5 | libVIIPER can attach the virtual device from inside the Logi Plugin Service, which is not elevated | not known; a third-party project reports in-process use from a user-space app | test; if it fails use `"Backend": "server"` |
-| R6 | Three levels (strength 85 and 170), pulse intervals 200, 140 and 90 ms, a 60 ms gap, and the waveforms subtle_collision, damp_collision and sharp_collision feel right | guesses; the model only checks invariants | tune `settings.json` and `src\package\events\extra\eventMapping.yaml` |
-| R7 | The pinned SHA-256 is the digest of `viiper-libVIIPER-windows-amd64.zip` in release v0.9.0 | read from the digest GitHub displays next to the asset, twice; never computed from the file | run `scripts\Get-LibViiper.ps1`; it stops with both hashes on a mismatch; compare with the release page |
-| R8 | The PowerShell scripts work | linted only; they were never executed | run them |
-| R9 | `net10.0` is right for Plugin Service 6.4 and newer, `net8.0` before | several community plugins report a .NET 10 `PluginApi.dll` in 6.4.x; the SDK docs still say .NET 8 | the pre-flight compares your `PluginApi.dll` with the project; an error CS1705 means the wrong target |
-| R10 | The workflow runs: `actions/checkout@v6`, the runner account's PATH, script execution policy | validated statically only | register a runner and push |
-| R11 | GPL-3.0-or-later is compatible with how this project uses the proprietary Logi SDK (`PluginApi.dll` is referenced, never redistributed) | no legal review | read the Logi Actions SDK terms; ask someone qualified before shipping a release |
-| R12 | A virtual USB controller is acceptable to anti-cheat systems | not checked | test in the games you care about; document the result |
+| ID | Assumption | Evidence | Result |
+|----|-----------|----------|--------|
+| R1 | `ClientApplication` has the members the stub overrides, and `Plugin` still has `UsesApplicationApiOnly` and `HasNoApplication` | Logitech's API reference for Plugin API 6.4.2 lists all of them with these signatures; Logitech's HapticsPlugin example and five other current plugins use the same stub | confirmed by documents; only the real PC can compile against `PluginApi.dll` |
+| R2 | The service loads a plugin from `bin\<Configuration>` (`metadata`, `events`, `bin\win`) through a `.link` file, and reloads on `loupedeck:plugin/GameRumble/reload` | Logitech's C# introduction (the `.link` file), Logitech's HapticsPlugin project file (same link name pattern, content and reload address) and Audio-Switcher's; `pluginFolderWin: bin/win/` is the documented example | confirmed by documents; only the real PC can load it |
+| R3 | `supportedDevices: LoupedeckCtFamily` is valid, and the plugin loads for someone who owns only an MX Master 4 | Logitech's own haptics example and most public haptic plugins declare exactly this; the docs name MX Master 4 as the only haptic device | very likely; only the real PC can tell |
+| R4 | `libVIIPER.dll` v0.9.0 exports the seven bound functions with these signatures | the release asset's export table, its `libVIIPER.h` and `lib/viiper/*.go` at tag v0.9.0: names, argument types, struct layout and callbacks all match (x64 has one calling convention). Also the export names on a Windows 11 PC | confirmed, without ever running the DLL; loading it is left for the PC |
+| R5 | libVIIPER can attach the virtual device from inside the unelevated Logi Plugin Service | usbip-win2 `drivers/ude/vhci.cpp` at v.0.9.8.1 gives Everyone read and write on the device VIIPER opens (`SDDL_DEVOBJ_SYS_ALL_ADM_RWX_WORLD_RW_RES_R`), and VIIPER attaches by IOCTL | no administrator rights needed, by source; only the real PC can tell that it attaches |
+| R6 | The levels, intervals, 60 ms gap and waveforms feel right | the waveform names are in Logitech's list; the values are still guesses | only the real PC can tell |
+| R7 | The pinned SHA-256 is that of `viiper-libVIIPER-windows-amd64.zip` v0.9.0 | computed from the downloaded file on a Mac and on a Windows 11 PC; equal to the pin; the Authenticode signature is valid on Windows | confirmed |
+| R8 | The PowerShell scripts work | a Windows 11 PC ran both in PowerShell 5.1 and 7 and found five faults in the pre-flight, fixed since. `Install.ps1` was run on a Mac with stand-ins for every Windows part; PSScriptAnalyzer finds no errors | the fixes and `Install.ps1` have not run on Windows |
+| R9 | `net10.0` is right for Plugin Service 6.4 and newer | Logitech's introduction says .NET 10, and .NET 8 before 6.4; its manifest page requires `minimumLoupedeckVersion` 6.4 for .NET 10 | confirmed by documents |
+| R10 | The self-hosted workflow runs: `actions/checkout@v6`, the runner account's PATH, script execution policy | validated statically only | open; register a runner and push |
+| R11 | GPL-3.0-or-later is compatible with referencing the proprietary `PluginApi.dll` | no legal review. Logitech's manifest page says GPL licenses are not compatible with its Marketplace, so this cannot be published there as it is; loading it from a build is not affected | open |
+| R12 | A virtual USB controller is acceptable to anti-cheat systems | not checked | only the real PC can tell |
+| R13 | Games vibrate the virtual controller although the player is not using it | nothing sends input to the pad, and many games rumble only the controller in use | open, and the biggest doubt about usefulness; only a real game can tell |
+| R14 | The usbip-win2 installer leaves no dangerous certificate behind | VIIPER's docs warn that releases trust a public test-signing authority; usbip-win2's installer script says releases have not since 0.9.7.5 | `Install.ps1` looks for it and offers to remove it; only the real PC can tell |
+
+The first install, and what to send back, is in [FIRST-RUN.md](FIRST-RUN.md).
 
 ## Maintenance playbooks
 

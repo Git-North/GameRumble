@@ -77,12 +77,21 @@ else {
     else {
         Add-Result 'FAIL' '.NET 10 SDK' 'not installed (the current PluginApi.dll needs it, a net8.0 build fails with CS1705): winget install Microsoft.DotNet.SDK.10'
     }
-    Push-Location $repoRoot
-    $resolved = & dotnet --version 2>&1
-    $code = $LASTEXITCODE
-    Pop-Location
-    if ($code -eq 0) { Add-Result 'PASS' 'global.json' "dotnet resolves to SDK $resolved." }
-    else { Add-Result 'FAIL' 'global.json' "dotnet cannot pick an SDK for this repository: $resolved" }
+    # Only with a .NET 10 SDK present, so a missing SDK counts once. Stderr lines are turned into text and blank ones
+    # dropped: Windows PowerShell 5.1 renders them as "System.Management.Automation.RemoteException".
+    # [Claude Sonnet 5.6, 2026-12-23]
+    if ($has10) {
+        Push-Location $repoRoot
+        $resolved = @(& dotnet --version 2>&1 | ForEach-Object { "$_".Trim() } |
+            Where-Object { $_ -and $_ -ne 'System.Management.Automation.RemoteException' })
+        $code = $LASTEXITCODE
+        Pop-Location
+        if ($code -eq 0) { Add-Result 'PASS' 'global.json' "dotnet resolves to SDK $($resolved[0])." }
+        else {
+            Add-Result 'FAIL' 'global.json' 'dotnet cannot pick an SDK for this repository:'
+            $resolved | ForEach-Object { Write-Host ('    ' + $_) }
+        }
+    }
 }
 
 # ---- 3. Logi Options+ / PluginApi.dll ---------------------------------------------------------------------------
@@ -102,7 +111,10 @@ try {
     $tfm = @(([xml](Get-Content -LiteralPath $csproj -Raw)).Project.PropertyGroup | ForEach-Object { $_.TargetFramework } | Where-Object { $_ })[0]
 }
 catch { }
-if ((Test-Path -LiteralPath $apiPath) -and $tfm) {
+if (-not (Test-Path -LiteralPath $apiPath) -or -not $tfm) {
+    Add-Result 'INFO' 'target framework' "not checked (needs PluginApi.dll and the project file); the project targets $tfm."
+}
+else {
     $vi = (Get-Item -LiteralPath $apiPath).VersionInfo
     $apiVersion = [version]('{0}.{1}.{2}.{3}' -f $vi.FileMajorPart, $vi.FileMinorPart, $vi.FileBuildPart, $vi.FilePrivatePart)
     if ($apiVersion.Major -lt 6) {
@@ -158,12 +170,20 @@ else {
 }
 
 # ---- 5. usbip-win2 ----------------------------------------------------------------------------------------------
+# Looks in per-user uninstall keys too, under either spelling, and for the driver service itself. Why: an install under
+# another name or hive was reported as missing. [Claude Sonnet 5.6, 2026-12-23]
 $usbip = @()
-foreach ($key in @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')) {
-    $usbip += @(Get-ItemProperty -Path $key -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match 'usbip' })
+foreach ($hive in @('HKLM:\SOFTWARE', 'HKLM:\SOFTWARE\WOW6432Node', 'HKCU:\SOFTWARE')) {
+    $usbip += @(Get-ItemProperty -Path "$hive\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue |
+        Where-Object { $_.DisplayName -match 'usb[ /-]?ip' })
 }
 if ($usbip.Count -eq 0) {
-    Add-Result 'WARN' 'usbip-win2' 'not found. It is needed at run time (not to compile): install 0.9.8.1, see README.md.'
+    if (Test-Path -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\usbip2_ude') {
+        Add-Result 'WARN' 'usbip-win2' 'its driver is registered, but no uninstall entry tells the version. VIIPER needs 0.9.8.1.'
+    }
+    else {
+        Add-Result 'WARN' 'usbip-win2' 'not found. It is needed at run time (not to compile): install 0.9.8.1, see README.md.'
+    }
 }
 else {
     $u = $usbip | Select-Object -First 1
@@ -173,7 +193,10 @@ else {
 
 # ---- 6. ports ---------------------------------------------------------------------------------------------------
 $listening = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue)
-if ($listening.Count -gt 0) {
+if ($listening.Count -eq 0) {
+    Add-Result 'INFO' 'TCP ports' 'not checked: Windows reported no listening ports.'
+}
+else {
     if (@($listening | Where-Object { $_.LocalPort -eq 3245 }).Count -gt 0) {
         Add-Result 'WARN' 'TCP port 3245' 'already in use. The embedded libVIIPER server needs it (change UsbIpAddress in settings.json), unless this is the plugin itself running.'
     }

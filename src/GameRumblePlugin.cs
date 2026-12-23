@@ -46,6 +46,16 @@ namespace Loupedeck.GameRumblePlugin
             bridge?.Dispose();
 
             RumbleLog.Info("Plugin unloaded");
+
+            // The log is written by a background thread; write the last lines before the plugin goes away. [Claude Opus 5.5, 2026-12-04]
+            RumbleLog.Flush();
+        }
+
+        // Called by StopRumbleCommand. Runs on the caller's thread: it only takes the pulse lock briefly, no I/O.
+        // No confirmation pulse, since the motor going quiet is the confirmation. [Claude Opus 5.5, 2026-12-09]
+        internal void StopRumble()
+        {
+            this._bridge?.StopPulses();
         }
 
         // Called by RumblePadToggleCommand.

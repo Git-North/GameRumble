@@ -80,16 +80,31 @@ namespace Loupedeck.GameRumblePlugin
         }
 
         // Returns true when the pad is switched on afterwards.
+        // Check and switch happen under _lifecycle (re-entrant, so Start/Stop may take it again). Why: two quick presses
+        // run on separate tasks and could both see "off", both start, and both confirm "on"; and after Dispose, Start
+        // does nothing, so the answer is read back instead of assumed. [Claude Opus 5.5, 2026-12-04]
         public Boolean Toggle()
         {
-            if (this.IsRunning)
+            lock (this._lifecycle)
             {
-                this.Stop();
-                return false;
-            }
+                if (this.IsRunning)
+                {
+                    this.Stop();
+                    return false;
+                }
 
-            this.Start();
-            return true;
+                this.Start();
+                return this.IsRunning;
+            }
+        }
+
+        // Stops the pulses now and leaves the virtual pad on; the game's next vibration change starts them again.
+        // Why: a game that crashes or freezes mid-rumble never sends "stop", and switching the pad off instead would
+        // also take the controller away from a game that is still running. [Claude Opus 5.5, 2026-12-09]
+        public void StopPulses()
+        {
+            this.Silence();
+            RumbleLog.Info("Rumble stopped by the Stop rumble action");
         }
 
         public void Dispose()

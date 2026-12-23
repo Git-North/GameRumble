@@ -175,9 +175,24 @@ namespace Loupedeck.GameRumblePlugin
                     this.Note("Virtual Xbox 360 controller ready (VIIPER bus " + busId + ", device " + devId + "), waiting for game rumble");
 
                     var packet = new Byte[RumbleSize];
-                    while (!session.Stopping && ReadExactly(stream, packet))
+                    var rumbling = false;
+
+                    try
                     {
-                        this.RaiseRumble(packet[0], packet[1]);
+                        while (!session.Stopping && ReadExactly(stream, packet))
+                        {
+                            rumbling = packet[0] != 0 || packet[1] != 0;
+                            this.RaiseRumble(packet[0], packet[1]);
+                        }
+                    }
+                    finally
+                    {
+                        // Reports silence when the stream ends mid-rumble. Why: nothing else will ever send "stop" after a
+                        // server that died, and the mouse would pulse until it came back. [Claude Sonnet 5.6, 2026-12-23]
+                        if (rumbling && !session.Stopping)
+                        {
+                            this.RaiseRumble(0, 0);
+                        }
                     }
                 }
             }

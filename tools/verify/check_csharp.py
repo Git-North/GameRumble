@@ -38,7 +38,7 @@ EXPECTED_DELEGATES = [
     "delegate void VIIPERLogCallbackDelegate(Int32 level, [MarshalAs(UnmanagedType.LPStr)] String message)",
 ]
 EXPECTED_TYPES = ["RumbleBridge", "RumbleEvents", "RumbleSettings", "RumbleLog", "LibViiperNative", "LibViiperPad", "ViiperPad",
-                  "IPadBackend", "GameRumblePlugin", "GameRumbleApplication", "RumbleTestCommand", "RumblePadToggleCommand"]
+                  "IPadBackend", "GameRumblePlugin", "GameRumbleApplication", "RumbleTestCommand", "RumblePadToggleCommand", "StopRumbleCommand"]
 VALID_ESCAPES = set("\\'\"0abfnrtvuUx")
 
 _STATEMENT = re.compile(r"(var |this\.|return\b|throw\b|lock \(|[A-Za-z_][\w.]*\(.*\)$)")
@@ -62,7 +62,9 @@ def _missing_semicolons(code: str, name: str) -> list:
 def run(root):
     problems = []
     bad = problems.append
-    files = [f for f in tracked_files(root) if f.endswith(".cs")]
+    # Skips tests/stub: it stands in for Logitech's SDK, so it lives in their namespace and follows none of the plugin's
+    # rules. Why: checking it would fail on the namespace and add the SDK's types to the plugin's. [Claude Opus 5.5, 2026-12-09]
+    files = [f for f in tracked_files(root) if f.endswith(".cs") and not f.startswith("tests/stub/")]
     raw = {f: read(root, f) for f in files}
     code = {f: strip_cs(t) for f, t in raw.items()}
     joined_raw = "\n".join(raw.values())
