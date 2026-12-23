@@ -252,6 +252,19 @@ function Remove-UsbipCertificate {
     }
 }
 
+# What the person still needs, in the order of the steps below. Why all of it before the first step: each step stops
+# at its own missing part, so they would learn about the next one only after another run. It only looks.
+# [Claude Opus 5.6, 2026-12-23]
+function Get-MissingPart {
+    $missing = @()
+    if (-not (Test-Path -LiteralPath (Join-Path $PluginApiDir 'PluginApi.dll'))) { $missing += 'Logi Options+: you install it yourself' }
+    if (-not (Test-Dotnet10)) { $missing += 'The .NET 10 SDK: this script offers to install it' }
+    if (-not (Get-UsbipEntry) -and -not (Test-UsbipDriver)) {
+        $missing += 'usbip-win2, a driver: this script offers to install it, then Windows must restart'
+    }
+    return $missing
+}
+
 function Install-GameRumble {
     $state = Get-State
     Say 'Game Rumble: install' 'Cyan'
@@ -260,9 +273,16 @@ function Install-GameRumble {
     if ($problem) { Say "MISSING  $problem" 'Red'; return 1 }
     Say 'OK    Windows.' 'Green'
 
+    $missing = @(Get-MissingPart)
+    if ($missing.Count -gt 0) {
+        Say 'Still missing on this PC:' 'Yellow'
+        foreach ($part in $missing) { Say "  - $part" }
+    }
+
     if (-not (Test-Path -LiteralPath (Join-Path $PluginApiDir 'PluginApi.dll'))) {
         Say 'MISSING  Logi Options+. Install it from https://www.logitech.com/software/logi-options-plus, open it once' 'Red'
         Say '  with the mouse connected, let it update, and run this again.'
+        Say '  This run changed nothing on this PC. For a detailed list: scripts\Check-Environment.ps1'
         return 1
     }
     Say 'OK    Logi Options+.' 'Green'
